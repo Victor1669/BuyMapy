@@ -43,13 +43,16 @@ class MapEditorController extends ChangeNotifier {
   bool highlightAisles = false;
   bool highlightSectors = false;
 
+  /// Modo de edição visual de corredores (selecionar prateleiras).
+  bool aisleEditMode = false;
+  final Set<String> selectedShelfIds = {};
+
   bool isMoving = false;
   math.Point<int>? moveFrom;
   math.Point<int>? moveHover;
 
   /// Modo "posicionar prateleira faltante" (após produtos sem prateleira).
   String? pendingShelfId;
-  String? pendingShelfAisleId;
   String? pendingShelfSectorId;
 
   StoreMap get map => repository.map;
@@ -62,12 +65,17 @@ class MapEditorController extends ChangeNotifier {
 
   bool get isPlacingShelf => pendingShelfId != null;
 
+  /// Cor estável por id (usa o número final: A3 → sempre a mesma cor).
+  Color colorForId(String id, {int offset = 0}) {
+    final Match? match = RegExp(r'(\d+)$').firstMatch(id);
+    final int index = match != null
+        ? int.parse(match.group(1)!) - 1
+        : id.hashCode;
+    return highlightPalette[(index.abs() + offset) % highlightPalette.length];
+  }
+
   Map<String, Color> colorsFor(List<String> ids, {int offset = 0}) {
-    final Map<String, Color> result = {};
-    for (int i = 0; i < ids.length; i++) {
-      result[ids[i]] = highlightPalette[(i + offset) % highlightPalette.length];
-    }
-    return result;
+    return {for (final String id in ids) id: colorForId(id, offset: offset)};
   }
 
   Future<void> bootstrap({String? storeId}) async {
@@ -115,6 +123,69 @@ class MapEditorController extends ChangeNotifier {
 
   void setHighlightSectors(bool value) {
     highlightSectors = value;
+    notifyListeners();
+  }
+
+  void setAisleEditMode(bool value) {
+    if (aisleEditMode == value) return;
+    aisleEditMode = value;
+    selectedShelfIds.clear();
+    if (value) {
+      highlightAisles = true;
+      // Evita conflito com outros modos.
+      isPainting = false;
+      paintPreview.clear();
+      isMoving = false;
+      moveFrom = null;
+      moveHover = null;
+      pendingShelfId = null;
+      pendingShelfSectorId = null;
+    }
+    notifyListeners();
+  }
+
+  void toggleShelfSelection(String shelfId) {
+    if (selectedShelfIds.contains(shelfId)) {
+      selectedShelfIds.remove(shelfId);
+    } else {
+      selectedShelfIds.add(shelfId);
+    }
+    notifyListeners();
+  }
+
+  void clearShelfSelection() {
+    if (selectedShelfIds.isEmpty) return;
+    selectedShelfIds.clear();
+    notifyListeners();
+  }
+
+  /// Atribui as prateleiras selecionadas ao primeiro corredor livre.
+  String? assignSelectedToFirstFreeAisle() {
+    if (selectedShelfIds.isEmpty) return null;
+    final String aisleId = repository.assignShelvesToFirstFreeAisle(
+      selectedShelfIds,
+    );
+    selectedShelfIds.clear();
+    revision++;
+    notifyListeners();
+    return aisleId;
+  }
+
+  /// Atribui as prateleiras selecionadas a um corredor existente.
+  void assignSelectedToAisle(String aisleId) {
+    if (selectedShelfIds.isEmpty) return;
+    repository.assignShelvesToAisle(selectedShelfIds, aisleId);
+    selectedShelfIds.clear();
+    revision++;
+    notifyListeners();
+  }
+
+  /// Remove as prateleiras selecionadas de qualquer corredor.
+  void removeSelectedFromAisle() {
+    if (selectedShelfIds.isEmpty) return;
+    repository.assignShelvesToAisle(selectedShelfIds, null);
+    selectedShelfIds.clear();
+    revision++;
     notifyListeners();
   }
 
@@ -276,13 +347,8 @@ class MapEditorController extends ChangeNotifier {
 
   // --- posicionar prateleira faltante ---
 
-  void beginShelfPlacement({
-    required String id,
-    String? aisleId,
-    String? sectorId,
-  }) {
+  void beginShelfPlacement({required String id, String? sectorId}) {
     pendingShelfId = id;
-    pendingShelfAisleId = aisleId;
     pendingShelfSectorId = sectorId;
     // Evita conflito com outros modos.
     isPainting = false;
@@ -290,13 +356,14 @@ class MapEditorController extends ChangeNotifier {
     isMoving = false;
     moveFrom = null;
     moveHover = null;
+    aisleEditMode = false;
+    selectedShelfIds.clear();
     notifyListeners();
   }
 
   void cancelShelfPlacement() {
     if (pendingShelfId == null) return;
     pendingShelfId = null;
-    pendingShelfAisleId = null;
     pendingShelfSectorId = null;
     notifyListeners();
   }
@@ -310,12 +377,10 @@ class MapEditorController extends ChangeNotifier {
       y,
       TileCatalog.shelf,
       id,
-      aisleId: pendingShelfAisleId,
       sectorId: pendingShelfSectorId,
     );
 
     pendingShelfId = null;
-    pendingShelfAisleId = null;
     pendingShelfSectorId = null;
     revision++;
     notifyListeners();

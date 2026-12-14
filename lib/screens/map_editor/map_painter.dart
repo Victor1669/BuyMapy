@@ -19,6 +19,7 @@ class MapPainter extends CustomPainter {
   final Map<String, Color> sectorColors;
   final math.Point<int>? moveFrom;
   final math.Point<int>? moveHover;
+  final Set<String> selectedShelfIds;
 
   MapPainter({
     required this.map,
@@ -33,6 +34,7 @@ class MapPainter extends CustomPainter {
     this.sectorColors = const {},
     this.moveFrom,
     this.moveHover,
+    this.selectedShelfIds = const {},
   });
 
   void _drawTile(
@@ -179,6 +181,18 @@ class MapPainter extends CustomPainter {
           }
         }
 
+        if (cell.shelfId != null && selectedShelfIds.contains(cell.shelfId)) {
+          final Paint selPaint = Paint()
+            ..color = const Color(0xAA2196F3)
+            ..style = PaintingStyle.fill;
+          canvas.drawRect(rect, selPaint);
+          final Paint selBorder = Paint()
+            ..color = const Color(0xFF1565C0)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5;
+          canvas.drawRect(rect.deflate(1), selBorder);
+        }
+
         if (previewCells.contains(math.Point<int>(c, r))) {
           canvas.drawRect(rect, previewPaint);
         }
@@ -222,6 +236,7 @@ class MapPainter extends CustomPainter {
         highlightSectors != oldDelegate.highlightSectors ||
         aisleColors != oldDelegate.aisleColors ||
         sectorColors != oldDelegate.sectorColors ||
+        selectedShelfIds != oldDelegate.selectedShelfIds ||
         moveFrom != oldDelegate.moveFrom ||
         moveHover != oldDelegate.moveHover;
   }

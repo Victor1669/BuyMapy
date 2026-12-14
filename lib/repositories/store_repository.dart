@@ -283,6 +283,90 @@ class StoreRepository {
     _inventory.removeWhere((i) => i.shelfId == shelfId);
   }
 
+  /// Índices de corredor que têm ao menos uma prateleira.
+  Set<int> _occupiedAisleNumbers() {
+    final Set<int> used = {};
+    for (final Shelf shelf in map.shelves.values) {
+      final int? n = _aisleNumber(shelf.aisleId);
+      if (n != null) used.add(n);
+    }
+    return used;
+  }
+
+  /// Extrai o número de um id no formato A1, A2, ...
+  int? _aisleNumber(String? aisleId) {
+    if (aisleId == null || aisleId.isEmpty) return null;
+    final Match? match = RegExp(r'^A(\d+)$').firstMatch(aisleId);
+    if (match == null) return null;
+    return int.tryParse(match.group(1)!);
+  }
+
+  String _aisleIdFor(int number) => 'A$number';
+
+  String _aisleNameFor(int number) => 'Corredor $number';
+
+  /// Garante que o corredor exista na lista do mapa.
+  void _ensureAisle(String aisleId) {
+    if (map.aisles.any((a) => a.id == aisleId)) return;
+    final int? n = _aisleNumber(aisleId);
+    map.aisles.add(
+      Aisle(id: aisleId, name: n != null ? _aisleNameFor(n) : aisleId),
+    );
+    map.aisles.sort((a, b) {
+      final int? na = _aisleNumber(a.id);
+      final int? nb = _aisleNumber(b.id);
+      if (na != null && nb != null) return na.compareTo(nb);
+      return a.id.compareTo(b.id);
+    });
+  }
+
+  /// Remove corredores sem prateleiras atreladas.
+  void _pruneEmptyAisles() {
+    final Set<String> used = {};
+    for (final Shelf shelf in map.shelves.values) {
+      if (shelf.aisleId != null) used.add(shelf.aisleId!);
+    }
+    map.aisles.removeWhere((a) => !used.contains(a.id));
+  }
+
+  /// Primeiro índice livre (1, 2, 3…): prioriza buracos (ex.: 3 ocupado → 1).
+  String firstFreeAisleId() {
+    final Set<int> occupied = _occupiedAisleNumbers();
+    int n = 1;
+    while (occupied.contains(n)) {
+      n++;
+    }
+    return _aisleIdFor(n);
+  }
+
+  /// Atribui as prateleiras ao primeiro corredor livre (cria se precisar).
+  String assignShelvesToFirstFreeAisle(Iterable<String> shelfIds) {
+    final String aisleId = firstFreeAisleId();
+    assignShelvesToAisle(shelfIds, aisleId);
+    return aisleId;
+  }
+
+  /// Atribui (ou remove, se [aisleId] for null) as prateleiras a um corredor.
+  void assignShelvesToAisle(Iterable<String> shelfIds, String? aisleId) {
+    if (aisleId != null) {
+      _ensureAisle(aisleId);
+    }
+
+    for (final String id in shelfIds) {
+      final Shelf? shelf = map.shelves[id];
+      if (shelf == null) continue;
+      map.shelves[id] = Shelf(
+        id: shelf.id,
+        x: shelf.x,
+        y: shelf.y,
+        aisleId: aisleId,
+        sectorId: shelf.sectorId,
+      );
+    }
+
+    _pruneEmptyAisles();
+  }
+
   /// Serializa o mapa atual (tiles, rotação, prateleiras, corredores, setores).
   Map<String, dynamic> exportMap() => map.toJson();
 

@@ -4,39 +4,31 @@ import '../../models/store_map.dart';
 
 class ShelfCreateResult {
   final String id;
-  final String? aisleId;
   final String? sectorId;
 
-  const ShelfCreateResult({required this.id, this.aisleId, this.sectorId});
+  const ShelfCreateResult({required this.id, this.sectorId});
 }
 
 Future<ShelfCreateResult?> showShelfIdDialog(
   BuildContext context, {
   required bool Function(String id) exists,
-  required List<Aisle> aisles,
   required List<Sector> sectors,
   String? initialId,
 }) {
   return showDialog<ShelfCreateResult>(
     context: context,
-    builder: (_) => _ShelfIdDialog(
-      exists: exists,
-      aisles: aisles,
-      sectors: sectors,
-      initialId: initialId,
-    ),
+    builder: (_) =>
+        _ShelfIdDialog(exists: exists, sectors: sectors, initialId: initialId),
   );
 }
 
 class _ShelfIdDialog extends StatefulWidget {
   final bool Function(String id) exists;
-  final List<Aisle> aisles;
   final List<Sector> sectors;
   final String? initialId;
 
   const _ShelfIdDialog({
     required this.exists,
-    required this.aisles,
     required this.sectors,
     this.initialId,
   });
@@ -48,7 +40,6 @@ class _ShelfIdDialog extends StatefulWidget {
 class _ShelfIdDialogState extends State<_ShelfIdDialog> {
   late final TextEditingController _controller;
   String? _error;
-  String? _aisleId;
   String? _sectorId;
 
   @override
@@ -76,8 +67,7 @@ class _ShelfIdDialogState extends State<_ShelfIdDialog> {
       return;
     }
 
-    Navigator.of(context)
-        .pop(ShelfCreateResult(id: id, aisleId: _aisleId, sectorId: _sectorId));
+    Navigator.of(context).pop(ShelfCreateResult(id: id, sectorId: _sectorId));
   }
 
   @override
@@ -98,24 +88,6 @@ class _ShelfIdDialogState extends State<_ShelfIdDialog> {
                 errorText: _error,
               ),
               onSubmitted: (_) => _confirm(),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String?>(
-              initialValue: _aisleId,
-              decoration: const InputDecoration(labelText: 'Corredor'),
-              items: [
-                const DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text('Nenhum'),
-                ),
-                ...widget.aisles.map(
-                  (a) => DropdownMenuItem<String?>(
-                    value: a.id,
-                    child: Text(a.name),
-                  ),
-                ),
-              ],
-              onChanged: (value) => setState(() => _aisleId = value),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String?>(
