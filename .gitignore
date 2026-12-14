@@ -24,6 +24,7 @@ migrate_working_dir/
 #.vscode/
 
 lib/content
+*.zip
 
 # Flutter/Dart/Pub related
 **/doc/api/
